@@ -1,0 +1,30 @@
+# Vite 기본 생성 내용
+node_modules
+dist
+dist-ssr
+*.local
+
+# 환경 변수 
+.env
+.env.local
+.env.*.local
+
+# 에디터
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+docs
+
+# Supabase
+.supabase
+
+# Claude
+.claude
+CLAUDE.md
