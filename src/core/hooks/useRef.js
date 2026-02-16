@@ -1,28 +1,17 @@
 /**
  * useRef.js
- * 참조 Hook
+ * 참조 Hook - 리렌더링 없이 값을 유지하는 mutable 객체
  */
 
-import dispatcher from '../dispatcher/Dispatcher.js';
+import { getCurrentFiber, getHookIndex } from '../dispatcher/Dispatcher.js';
 
-/**
- * 변경 가능한 참조 객체 생성
- * 
- * @param {*} initialValue - 초기값
- * @returns {{current: *}} ref 객체
- * 
- * @example
- * const inputRef = useRef(null);
- * const countRef = useRef(0);
- * 
- * // .current로 접근
- * inputRef.current = document.querySelector('#input');
- * countRef.current++;
- */
 export function useRef(initialValue) {
-    const hook = dispatcher.useHook('ref', () => ({
-        current: initialValue
-    }));
+    const fiber = getCurrentFiber();
+    const idx = getHookIndex();
 
-    return hook.data;
+    if (fiber.hooks[idx] === undefined) {
+        fiber.hooks[idx] = { current: initialValue };
+    }
+
+    return fiber.hooks[idx];
 }

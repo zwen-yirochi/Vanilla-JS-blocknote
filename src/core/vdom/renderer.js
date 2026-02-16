@@ -138,6 +138,9 @@ function reconcile(parentDom, oldVNode, newVNode, index) {
 }
 
 function reconcileChildren(parentDom, oldChildren, newChildren) {
+    // contentEditable 요소는 자체적으로 DOM을 관리하므로 자식 diffing 스킵
+    if (parentDom.contentEditable === 'true') return;
+
     // 인덱스 기반 비교: 같은 위치의 노드끼리 비교
     for (let i = 0; i < newChildren.length; i++) {
         reconcile(parentDom, oldChildren[i] ?? null, newChildren[i], i);
@@ -190,9 +193,18 @@ function setProp(dom, key, value, oldValue) {
     }
 
     if (key === 'className') { dom.className = value; return; }
-    if (key === 'style' && typeof value === 'object') { Object.assign(dom.style, value); return; }
-    if (key === 'value' || key === 'checked') { dom[key] = value; return; }
-    if (typeof value === 'boolean') { if (value) dom.setAttribute(key, ''); return; }
+    if (key === 'style' && typeof value === 'object') {
+        // 이전 스타일 키를 리셋한 후 새 스타일 적용
+        if (oldValue && typeof oldValue === 'object') {
+            for (const k of Object.keys(oldValue)) {
+                if (!(k in value)) dom.style[k] = '';
+            }
+        }
+        Object.assign(dom.style, value);
+        return;
+    }
+    if (key === 'value' || key === 'checked' || key === 'contentEditable') { dom[key] = value; return; }
+    if (typeof value === 'boolean') { if (value) dom.setAttribute(key, ''); else dom.removeAttribute(key); return; }
     if (value != null) dom.setAttribute(key, value);
 }
 
