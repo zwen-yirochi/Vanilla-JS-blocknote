@@ -142,10 +142,8 @@ export function reconcile(oldVNode, newVNode, patches, parentDOM, fiberCtx) {
         const { changed, removed } = changedKeys(oldVNode.props, newVNode.props);
         if (changed.length > 0 || removed.length > 0) {
             console.log(`[reconcile] UPDATE <${newVNode.type}> changed:[${changed}] removed:[${removed}]`);
-        } else {
-            console.log(`[reconcile] UPDATE <${newVNode.type}> (no prop changes)`);
+            patches.push({ type: 'UPDATE_PROPS', dom, oldProps: oldVNode.props, newProps: newVNode.props });
         }
-        patches.push({ type: 'UPDATE_PROPS', dom, oldProps: oldVNode.props, newProps: newVNode.props });
         reconcileChildren(oldVNode, newVNode, patches, dom, fiberCtx);
         return;
     }

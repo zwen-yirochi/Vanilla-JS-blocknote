@@ -1,4 +1,5 @@
 import { memo } from "../../core/hooks/index.js";
+import TodoItem from "./TodoItem.jsx";
 
 function TodoList({ todos, onToggle, onDelete }) {
 	const totalCount = todos.length;
@@ -22,24 +23,12 @@ function TodoList({ todos, onToggle, onDelete }) {
 			</div>
 			<ul className="todo-list">
 				{todos.map((todo) => (
-					<li
+					<TodoItem
 						key={todo.id}
-						className={`todo-item ${todo.done ? "done" : ""}`}
-					>
-						<input
-							type="checkbox"
-							className="todo-checkbox"
-							checked={todo.done}
-							onChange={() => onToggle(todo.id)}
-						/>
-						<span>{todo.text}</span>
-						<button
-							className="delete-btn"
-							onClick={() => onDelete(todo.id)}
-						>
-							🗑️
-						</button>
-					</li>
+						todo={todo}
+						onToggle={onToggle}
+						onDelete={onDelete}
+					/>
 				))}
 			</ul>
 		</div>
