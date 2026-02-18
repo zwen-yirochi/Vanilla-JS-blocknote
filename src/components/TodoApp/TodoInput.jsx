@@ -1,4 +1,4 @@
-import { useState } from "../../core/hooks/useState.js";
+import { useState, memo } from "../../core/hooks/index.js";
 
 function TodoInput({ onAdd }) {
 	const [value, setValue] = useState("");
@@ -28,4 +28,4 @@ function TodoInput({ onAdd }) {
 	);
 }
 
-export default TodoInput;
+export default memo(TodoInput);

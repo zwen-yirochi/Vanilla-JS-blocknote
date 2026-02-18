@@ -1,3 +1,5 @@
+import { memo } from "../../core/hooks/index.js";
+
 function TodoList({ todos, onToggle, onDelete }) {
 	const totalCount = todos.length;
 	const doneCount = todos.filter((t) => t.done).length;
@@ -44,4 +46,4 @@ function TodoList({ todos, onToggle, onDelete }) {
 	);
 }
 
-export default TodoList;
+export default memo(TodoList);

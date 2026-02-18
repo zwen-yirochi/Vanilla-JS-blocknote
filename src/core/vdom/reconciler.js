@@ -7,22 +7,25 @@
  *   1. Mount (mountTree) — 새 VNode 트리를 최초로 DOM으로 변환
  *   2. Reconcile (reconcile) — 이전/새 VNode 트리를 비교하여 patches 수집
  *
- * Fiber 할당은 workLoop이 소유하며, allocFiber 콜백으로 주입받는다.
- * → workLoop → reconciler 단방향 의존, 순환 참조 없음.
+ * Fiber 할당은 workLoop이 소유하며, fiberCtx 객체로 주입받는다.
+ *   fiberCtx.alloc()    — Fiber 할당
+ *   fiberCtx.skip(n)    — memo bailout 시 서브트리 건너뜀
+ *   fiberCtx.getIndex() — subtreeSize 계산용
  */
 
 import { TEXT_NODE, normalizeChildren, getDom, vnodeLabel, domLabel, changedKeys } from './shared.js';
 import { Fragment } from './VNode.js';
+import { MEMO_TYPE } from './memo.js';
 import { startRender, finishRender } from '../dispatcher/Dispatcher.js';
 import { createInstance, createTextInstance } from './hostConfig.js';
 
 // ==================== Mount: VNode → DOM ====================
 //
 // 새 VNode 서브트리를 재귀적으로 순회하며 실제 DOM을 생성한다.
-// 컴포넌트를 만나면 allocFiber()로 Fiber를 할당받아 호출한다.
+// 컴포넌트를 만나면 fiberCtx.alloc()로 Fiber를 할당받아 호출한다.
 // 생성된 DOM은 아직 문서에 마운트되지 않은 상태다.
 
-export function mountTree(vnode, allocFiber) {
+export function mountTree(vnode, fiberCtx) {
     if (vnode == null) return null;
 
     // 텍스트 노드
@@ -43,25 +46,32 @@ export function mountTree(vnode, allocFiber) {
         const children = normalizeChildren(vnode.props.children);
         vnode.props.children = children;
         for (const child of children) {
-            const dom = mountTree(child, allocFiber);
+            const dom = mountTree(child, fiberCtx);
             if (dom) fragment.appendChild(dom);
         }
         vnode._dom = children.length > 0 ? getDom(children[0]) : null;
         return fragment;
     }
 
-    // 함수형 컴포넌트
-    if (typeof vnode.type === 'function') {
-        const { idx, fiber } = allocFiber();
+    // 함수형 컴포넌트 (memo 포함)
+    if (typeof vnode.type === 'function' || vnode.type?.$$typeof === MEMO_TYPE) {
+        const isMemo = vnode.type?.$$typeof === MEMO_TYPE;
+        const Component = isMemo ? vnode.type.type : vnode.type;
+
+        const { idx, fiber } = fiberCtx.alloc();
 
         startRender(fiber);
-        const childVNode = vnode.type(vnode.props);
+        const childVNode = Component(vnode.props);
         finishRender();
 
         fiber.output = childVNode;
 
-        const dom = mountTree(childVNode, allocFiber);
+        const dom = mountTree(childVNode, fiberCtx);
         vnode._dom = getDom(childVNode);
+
+        // 서브트리 크기 기록 (memo bailout에서 skip할 fiber 수)
+        fiber.subtreeSize = fiberCtx.getIndex() - idx;
+
         return dom;
     }
 
@@ -72,7 +82,7 @@ export function mountTree(vnode, allocFiber) {
     const children = normalizeChildren(vnode.props.children);
     vnode.props.children = children;
     for (const child of children) {
-        const dom = mountTree(child, allocFiber);
+        const dom = mountTree(child, fiberCtx);
         if (dom) element.appendChild(dom);
     }
 
@@ -84,12 +94,12 @@ export function mountTree(vnode, allocFiber) {
 // 이전 VNode(oldVNode)과 새 VNode(newVNode)을 비교하여
 // patches 배열에 변경 사항을 수집한다. DOM은 일절 건드리지 않는다.
 
-export function reconcile(oldVNode, newVNode, patches, parentDOM, allocFiber) {
+export function reconcile(oldVNode, newVNode, patches, parentDOM, fiberCtx) {
     // Case 1: 새 노드 추가
     if (oldVNode == null) {
         if (newVNode == null) return;
         console.log(`[reconcile] CREATE ${vnodeLabel(newVNode)}`);
-        const dom = mountTree(newVNode, allocFiber);
+        const dom = mountTree(newVNode, fiberCtx);
         if (dom) patches.push({ type: 'CREATE', parent: parentDOM, dom });
         return;
     }
@@ -115,7 +125,7 @@ export function reconcile(oldVNode, newVNode, patches, parentDOM, allocFiber) {
     // Case 4: 타입이 다름 → 교체
     if (oldVNode.type !== newVNode.type) {
         console.log(`[reconcile] REPLACE ${vnodeLabel(oldVNode)} → ${vnodeLabel(newVNode)}`);
-        const newDOM = mountTree(newVNode, allocFiber);
+        const newDOM = mountTree(newVNode, fiberCtx);
         const oldDOM = getDom(oldVNode);
         if (oldDOM && newDOM) {
             patches.push({ type: 'REPLACE', parent: parentDOM, newDom: newDOM, oldDom: oldDOM });
@@ -136,45 +146,80 @@ export function reconcile(oldVNode, newVNode, patches, parentDOM, allocFiber) {
             console.log(`[reconcile] UPDATE <${newVNode.type}> (no prop changes)`);
         }
         patches.push({ type: 'UPDATE_PROPS', dom, oldProps: oldVNode.props, newProps: newVNode.props });
-        reconcileChildren(oldVNode, newVNode, patches, dom, allocFiber);
+        reconcileChildren(oldVNode, newVNode, patches, dom, fiberCtx);
         return;
     }
 
-    // Case 6: 같은 함수형 컴포넌트
-    if (typeof newVNode.type === 'function') {
-        reconcileComponent(oldVNode, newVNode, patches, parentDOM, allocFiber);
+    // Case 6: 같은 함수형 컴포넌트 (memo 포함)
+    if (typeof newVNode.type === 'function' || newVNode.type?.$$typeof === MEMO_TYPE) {
+        reconcileComponent(oldVNode, newVNode, patches, parentDOM, fiberCtx);
         return;
     }
 
     // Case 7: Fragment
     if (newVNode.type === Fragment) {
         console.log('[reconcile] FRAGMENT');
-        reconcileFragmentChildren(oldVNode, newVNode, patches, parentDOM, allocFiber);
+        reconcileFragmentChildren(oldVNode, newVNode, patches, parentDOM, fiberCtx);
         return;
     }
 }
 
 // ==================== 컴포넌트 재조정 ====================
 //
-// 1. allocFiber()로 기존 Fiber를 가져온다
-// 2. startRender(fiber) — Dispatcher에 현재 Fiber 등록
-// 3. 컴포넌트 함수를 다시 호출한다 — 내부의 useState가 Fiber에서 최신 상태를 읽음
-// 4. finishRender() — Dispatcher 정리
-// 5. 이전 출력(fiber.output)과 새 출력(newChildVNode)을 reconcile
-// 6. fiber.output을 새 출력으로 갱신
+// memo 컴포넌트인 경우:
+//   1. fiberCtx.alloc()로 Fiber를 가져온다
+//   2. compare(oldProps, newProps) → true이면 bailout
+//      bailout 시 fiberCtx.skip()으로 서브트리의 Fiber를 건너뛴다
+//   3. false이면 일반 컴포넌트와 동일하게 처리
+//
+// 일반 컴포넌트인 경우:
+//   1. fiberCtx.alloc()로 Fiber를 가져온다
+//   2. startRender → 컴포넌트 호출 → finishRender
+//   3. 이전 출력(fiber.output)과 새 출력을 reconcile
+//   4. fiber.subtreeSize 갱신 (다음 bailout에서 사용)
 
-function reconcileComponent(oldVNode, newVNode, patches, parentDOM, allocFiber) {
-    const { idx, fiber } = allocFiber();
-    const name = newVNode.type.name || 'Anonymous';
+function reconcileComponent(oldVNode, newVNode, patches, parentDOM, fiberCtx) {
+    const isMemo = newVNode.type?.$$typeof === MEMO_TYPE;
+    const Component = isMemo ? newVNode.type.type : newVNode.type;
+    const compare = isMemo ? newVNode.type.compare : null;
 
-    console.groupCollapsed(`[component] <${name}> fiber #${idx}`);
+    const { idx, fiber } = fiberCtx.alloc();
+    const name = Component.name || 'Anonymous';
+
+    // ── Memo bailout ──
+    // fiber.output이 있다 = 이전 렌더 결과가 존재 (초기 마운트가 아님)
+    // compare()가 true를 반환하면 props가 동일하다고 판단, 컴포넌트 호출을 건너뛴다.
+    if (isMemo && fiber.output) {
+        if (compare(oldVNode.props, newVNode.props)) {
+            console.log(
+                `%c[memo]%c <${name}> bailout — props unchanged`,
+                'color:#10b981;font-weight:bold', ''
+            );
+
+            // 이 컴포넌트의 서브트리에 속한 자식 Fiber들을 건너뛴다.
+            // alloc()이 이미 자신의 인덱스를 1 전진시켰으므로, 나머지만 skip.
+            if (fiber.subtreeSize > 1) {
+                fiberCtx.skip(fiber.subtreeSize - 1);
+            }
+
+            // 이전 출력의 DOM을 그대로 재사용
+            newVNode._dom = getDom(fiber.output);
+            return;
+        }
+    }
+
+    // ── 일반 경로: 컴포넌트 호출 + reconcile ──
+    console.groupCollapsed(`[component] <${name}${isMemo ? ' (memo)' : ''}> fiber #${idx}`);
 
     startRender(fiber);
-    const newChildVNode = newVNode.type(newVNode.props);
+    const newChildVNode = Component(newVNode.props);
     finishRender();
 
     const oldChildVNode = fiber.output;
-    reconcile(oldChildVNode, newChildVNode, patches, parentDOM, allocFiber);
+    reconcile(oldChildVNode, newChildVNode, patches, parentDOM, fiberCtx);
+
+    // 서브트리 크기 갱신: 이 컴포넌트 + 그 아래 모든 컴포넌트의 Fiber 수
+    fiber.subtreeSize = fiberCtx.getIndex() - idx;
 
     fiber.output = newChildVNode;
     newVNode._dom = getDom(newChildVNode);
@@ -189,10 +234,7 @@ function reconcileComponent(oldVNode, newVNode, patches, parentDOM, allocFiber) 
 // 3단계: 새 자식 순서대로 reconcile (CREATE/UPDATE/REPLACE 수집)
 // 4단계: REORDER patch로 DOM 순서 보장
 
-function reconcileChildren(oldVNode, newVNode, patches, parentDOM, allocFiber) {
-    // contentEditable 요소는 자체적으로 DOM을 관리하므로 자식 diffing 스킵
-    if (parentDOM.contentEditable === 'true') return;
-
+function reconcileChildren(oldVNode, newVNode, patches, parentDOM, fiberCtx) {
     const oldChildren = normalizeChildren(oldVNode.props.children);
     const newChildren = normalizeChildren(newVNode.props.children);
 
@@ -215,7 +257,7 @@ function reconcileChildren(oldVNode, newVNode, patches, parentDOM, allocFiber) {
 
     // 제거될 key 수 집계
     let removeCount = 0;
-    oldKeyedMap.forEach((child, key) => {
+    oldKeyedMap.forEach((_, key) => {
         if (!usedKeys.has(key)) removeCount++;
     });
 
@@ -236,7 +278,7 @@ function reconcileChildren(oldVNode, newVNode, patches, parentDOM, allocFiber) {
     newChildren.forEach((newChild, i) => {
         const key = newChild?.key ?? `__index_${i}`;
         const oldChild = oldKeyedMap.get(key) || null;
-        reconcile(oldChild, newChild, patches, parentDOM, allocFiber);
+        reconcile(oldChild, newChild, patches, parentDOM, fiberCtx);
     });
 
     // 4단계: DOM 순서 보장 (REORDER patch)
@@ -250,14 +292,14 @@ function reconcileChildren(oldVNode, newVNode, patches, parentDOM, allocFiber) {
 // ==================== Fragment 재조정 ====================
 // Fragment는 자체 DOM이 없으므로 자식만 비교한다.
 
-function reconcileFragmentChildren(oldVNode, newVNode, patches, parentDOM, allocFiber) {
+function reconcileFragmentChildren(oldVNode, newVNode, patches, parentDOM, fiberCtx) {
     const oldChildren = normalizeChildren(oldVNode.props.children);
     const newChildren = normalizeChildren(newVNode.props.children);
     newVNode.props.children = newChildren;
 
     const maxLen = Math.max(oldChildren.length, newChildren.length);
     for (let i = 0; i < maxLen; i++) {
-        reconcile(oldChildren[i] || null, newChildren[i] || null, patches, parentDOM, allocFiber);
+        reconcile(oldChildren[i] || null, newChildren[i] || null, patches, parentDOM, fiberCtx);
     }
 
     newVNode._dom = newChildren.length > 0 ? getDom(newChildren[0]) : null;

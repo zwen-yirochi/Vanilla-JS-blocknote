@@ -35,9 +35,15 @@ export function createElement(type, props, ...rawChildren) {
     // children 정규화
     //   - 중첩 배열 평탄화: todos.map()이 배열을 반환하므로
     //   - null/undefined/boolean 제거: {show && <div/>} 패턴 지원
-    normalizedProps.children = rawChildren
+    //   - children이 없으면 props에 포함하지 않는다.
+    //     React.memo의 shallowEqual이 매번 새 빈 배열 []을 다르게 판단하는 것을 방지.
+    const children = rawChildren
         .flat(Infinity)
         .filter(child => child != null && typeof child !== 'boolean');
+
+    if (children.length > 0) {
+        normalizedProps.children = children;
+    }
 
     return { type, props: normalizedProps, key };
 }

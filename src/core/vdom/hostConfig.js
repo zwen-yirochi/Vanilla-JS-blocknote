@@ -62,7 +62,7 @@ export function setProp(dom, key, value, oldValue) {
         Object.assign(dom.style, value);
         return;
     }
-    if (key === 'value' || key === 'checked' || key === 'contentEditable') { dom[key] = value; return; }
+    if (key === 'value' || key === 'checked') { dom[key] = value; return; }
     if (typeof value === 'boolean') { if (value) dom.setAttribute(key, ''); else dom.removeAttribute(key); return; }
     if (value != null) dom.setAttribute(key, value);
 }

@@ -6,6 +6,7 @@
  */
 
 import { Fragment } from './VNode.js';
+import { MEMO_TYPE } from './memo.js';
 
 // ==================== 상수 ====================
 
@@ -17,6 +18,7 @@ export function vnodeLabel(vnode) {
     if (!vnode) return '(null)';
     if (vnode.type === TEXT_NODE) return `"${vnode.props.text.slice(0, 30)}"`;
     if (vnode.type === Fragment) return '<Fragment>';
+    if (vnode.type?.$$typeof === MEMO_TYPE) return `<Memo(${vnode.type.type.name || 'Anonymous'})>`;
     if (typeof vnode.type === 'function') return `<${vnode.type.name || 'Anonymous'}>`;
     if (typeof vnode.type === 'string') return `<${vnode.type}>`;
     return '(unknown)';
