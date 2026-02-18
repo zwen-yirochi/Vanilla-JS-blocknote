@@ -24,18 +24,22 @@ export default function SlashMenu({ position, filter, onSelect, onClose }) {
         const handleKeyDown = (e) => {
             if (e.key === 'ArrowDown') {
                 e.preventDefault();
+                e.stopImmediatePropagation();
                 setSelectedIndex(i => (i + 1) % (filtered.length || 1));
             } else if (e.key === 'ArrowUp') {
                 e.preventDefault();
+                e.stopImmediatePropagation();
                 setSelectedIndex(i => (i - 1 + (filtered.length || 1)) % (filtered.length || 1));
             } else if (e.key === 'Enter') {
                 e.preventDefault();
+                e.stopImmediatePropagation();
                 if (filtered.length > 0) {
                     const item = filtered[selectedIndex] || filtered[0];
                     onSelect(item.type, item.metadata);
                 }
             } else if (e.key === 'Escape') {
                 e.preventDefault();
+                e.stopImmediatePropagation();
                 onClose();
             }
         };

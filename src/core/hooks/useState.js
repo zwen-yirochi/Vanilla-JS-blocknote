@@ -23,6 +23,7 @@ export function useState(initialValue) {
         const next = typeof newValue === 'function' ? newValue(prev) : newValue;
 
         if (!Object.is(prev, next)) {
+            console.log(`%c[setState]%c hooks[${idx}]:`, 'color:#d97706;font-weight:bold', '', prev, '→', next);
             fiber.hooks[idx] = next;
             scheduleRerender();
         }

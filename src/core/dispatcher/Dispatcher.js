@@ -51,6 +51,10 @@ export function flushEffects() {
     const effects = pendingEffects;
     pendingEffects = [];
 
+    if (effects.length > 0) {
+        console.log(`%c[Effects]%c ${effects.length} effect(s) flushing`, 'color:#6366f1;font-weight:bold', '');
+    }
+
     for (const { hookData, callback } of effects) {
         // 이전 cleanup 실행
         if (hookData.cleanup) hookData.cleanup();

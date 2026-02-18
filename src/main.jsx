@@ -1,4 +1,4 @@
-import BlockEditor from "./components/BlockEditor/index.jsx";
-import { render } from "./core/vdom/renderer.js";
+import TodoApp from "./components/TodoApp/index.jsx";
+import { render } from "./core/vdom/workLoop.js";
 
-render(<BlockEditor />, document.getElementById("root"));
+render(<TodoApp />, document.getElementById("root"));
